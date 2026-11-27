@@ -7,6 +7,7 @@ import fi.livi.rata.avoindata.common.domain.stopmonitoring.UdotData;
 import fi.livi.rata.avoindata.common.domain.train.Train;
 import fi.livi.rata.avoindata.common.utils.TimingUtil;
 import fi.livi.rata.avoindata.updater.service.TrainLockExecutor;
+import fi.livi.rata.avoindata.updater.service.TrainVersionService;
 import org.apache.commons.lang3.tuple.Pair;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,11 +28,14 @@ public class UnknownDelayOrTrackUpdaterService {
     private final UdotRepository udotRepository;
     private final TrainRepository trainRepository;
     private final TrainLockExecutor trainLockExecutor;
+    private final TrainVersionService trainVersionService;
 
-    public UnknownDelayOrTrackUpdaterService(final UdotRepository udotRepository, final TrainRepository trainRepository, final TrainLockExecutor trainLockExecutor) {
+    public UnknownDelayOrTrackUpdaterService(final UdotRepository udotRepository, final TrainRepository trainRepository, final TrainLockExecutor trainLockExecutor,
+                                             final TrainVersionService trainVersionService) {
         this.udotRepository = udotRepository;
         this.trainRepository = trainRepository;
         this.trainLockExecutor = trainLockExecutor;
+        this.trainVersionService = trainVersionService;
     }
 
     @Scheduled(fixedDelay = 2000)
@@ -56,10 +60,8 @@ public class UnknownDelayOrTrackUpdaterService {
                 final Optional<Train> train = trainRepository.findById(new TrainId(u.getTrainNumber(), u.getTrainDepartureDate()));
 
                 if (train.isPresent()) {
-                    final long maxApiVersion = trainRepository.getMaxApiVersion();
-
                     // update model
-                   UdotUpdater.updateUdotInformation(u, train.get(), maxApiVersion + 1);
+                   UdotUpdater.updateUdotInformation(u, train.get(), trainVersionService.reserveApiVersions(1));
                 } else {
                     log.error("Could not find train {} {}", u.getTrainNumber(), u.getTrainDepartureDate());
                 }

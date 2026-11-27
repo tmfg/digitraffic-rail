@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -11,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import com.google.common.base.Strings;
+import com.google.common.base.Suppliers;
 import com.google.common.collect.Iterables;
 import com.google.common.collect.LinkedListMultimap;
 import com.google.common.collect.ListMultimap;
@@ -18,13 +20,13 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import fi.livi.rata.avoindata.common.dao.routeset.RoutesetRepository;
 import fi.livi.rata.avoindata.common.dao.train.FindByTrainIdService;
-import fi.livi.rata.avoindata.common.dao.train.TrainRepository;
 import fi.livi.rata.avoindata.common.domain.common.TrainId;
 import fi.livi.rata.avoindata.common.domain.routeset.Routesection;
 import fi.livi.rata.avoindata.common.domain.routeset.Routeset;
 import fi.livi.rata.avoindata.common.domain.train.TimeTableRow;
 import fi.livi.rata.avoindata.common.domain.train.Train;
 import fi.livi.rata.avoindata.updater.service.TrainLockExecutor;
+import fi.livi.rata.avoindata.updater.service.TrainVersionService;
 
 @Service
 public class TimeTableRowByRoutesetUpdateService {
@@ -32,13 +34,13 @@ public class TimeTableRowByRoutesetUpdateService {
     private TrainLockExecutor trainLockExecutor;
 
     @Autowired
-    private TrainRepository trainRepository;
-
-    @Autowired
     private FindByTrainIdService findByTrainIdService;
 
     @Autowired
     private RoutesetRepository routesetRepository;
+
+    @Autowired
+    private TrainVersionService trainVersionService;
 
     private Logger log = LoggerFactory.getLogger(this.getClass());
 
@@ -52,7 +54,8 @@ public class TimeTableRowByRoutesetUpdateService {
                     return new ArrayList<>();
                 }
                 final Map<TrainId, Train> trainMap = Maps.uniqueIndex(findByTrainIdService.findTrains(validTrainIds), s -> s.id);
-                updateCommercialTracks(routesetsWithValidTrain, trainMap);
+                // Reserved only when a track actually changes
+                updateCommercialTracks(routesetsWithValidTrain, trainMap, Suppliers.memoize(() -> trainVersionService.reserveApiVersions(1)));
                 final List<Train> updatedTrains = Lists.newArrayList(trainMap.values());
 
                 return updatedTrains;
@@ -69,12 +72,12 @@ public class TimeTableRowByRoutesetUpdateService {
             routesetsForTrains.addAll(routesetRepository.findByTrainNumberAndDepartureDate(train.id.trainNumber.toString(), train.id.departureDate));
         }
 
-        updateCommercialTracks(routesetsForTrains, Maps.uniqueIndex(trains, s -> s.id));
+        // These trains get their API version when they are saved, so no version is reserved here
+        updateCommercialTracks(routesetsForTrains, Maps.uniqueIndex(trains, s -> s.id), Suppliers.memoize(() -> trainVersionService.getApiVersion() + 1));
         return trains;
     }
 
-    private void updateCommercialTracks(final List<Routeset> routesets, final Map<TrainId, Train> trainMap) {
-        final long maxApiVersion = trainRepository.getMaxApiVersion();
+    private void updateCommercialTracks(final List<Routeset> routesets, final Map<TrainId, Train> trainMap, final Supplier<Long> newApiVersion) {
 
         for (final Routeset routeset : routesets) {
             final Train train = trainMap.get(getTrainId(routeset));
@@ -98,28 +101,28 @@ public class TimeTableRowByRoutesetUpdateService {
                     }
                     //Update a single time-table-row
                     else if (timeTableRowsToUpdate.size() == 1) {
-                        updateSingleStopTimeTableRow(maxApiVersion, train, routeset, routesection, timeTableRowsToUpdate);
+                        updateSingleStopTimeTableRow(newApiVersion, train, routeset, routesection, timeTableRowsToUpdate);
                     }
                     //Update a two consecutive time-table-rows
                     else if (timeTableRowsToUpdate.size() == 2 && Math.abs(timeTableRowsToUpdate.getFirst().index - timeTableRowsToUpdate.getLast().index) == 1) {
-                        updateSingleStopTimeTableRow(maxApiVersion, train, routeset, routesection, timeTableRowsToUpdate);
+                        updateSingleStopTimeTableRow(newApiVersion, train, routeset, routesection, timeTableRowsToUpdate);
                     }
                     //Update multi-stop time-table-row. Match by scheduled time +- 30 minutes
                     else {
-                        updateMultistopTimeTableRow(routeset, train, maxApiVersion, routesection, timeTableRowsToUpdate);
+                        updateMultistopTimeTableRow(routeset, train, newApiVersion, routesection, timeTableRowsToUpdate);
                     }
                 }
             }
         }
     }
 
-    private void updateSingleStopTimeTableRow(final long maxApiVersion, final Train train, final Routeset routeset, final Routesection routesection, final List<TimeTableRowAndItsIndex> timeTableRowsToUpdate) {
+    private void updateSingleStopTimeTableRow(final Supplier<Long> newApiVersion, final Train train, final Routeset routeset, final Routesection routesection, final List<TimeTableRowAndItsIndex> timeTableRowsToUpdate) {
         for (final TimeTableRowAndItsIndex timeTableRowAndItsIndex : timeTableRowsToUpdate) {
             final TimeTableRow timeTableRow = timeTableRowAndItsIndex.timeTableRow;
             if (!isUpdatePossible(routeset, routesection, timeTableRow)) {
                 //log.info("Not updating {} - {} because already updated {} vs {}", train, timeTableRow, timeTableRow.commercialTrack, routesection.commercialTrackId);
             } else {
-                setCommercialTrack(maxApiVersion, train, routesection, timeTableRow, timeTableRow.train);
+                setCommercialTrack(newApiVersion, train, routesection, timeTableRow, timeTableRow.train);
             }
         }
     }
@@ -128,8 +131,8 @@ public class TimeTableRowByRoutesetUpdateService {
         return !routesection.commercialTrackId.equals(timeTableRow.commercialTrack) && (timeTableRow.getCommercialTrackChanged() == null || timeTableRow.getCommercialTrackChanged().isBefore(routeset.messageTime));
     }
 
-    private void setCommercialTrack(final long maxApiVersion, final Train train, final Routesection routesection, final TimeTableRow timeTableRow, final Train train2) {
-        final long possibleNewVersion = maxApiVersion + 1;
+    private void setCommercialTrack(final Supplier<Long> newApiVersion, final Train train, final Routesection routesection, final TimeTableRow timeTableRow, final Train train2) {
+        final long possibleNewVersion = newApiVersion.get();
         final String oldCommercialTrack = timeTableRow.commercialTrack;
         timeTableRow.commercialTrack = routesection.commercialTrackId;
 
@@ -142,7 +145,7 @@ public class TimeTableRowByRoutesetUpdateService {
         }
     }
 
-    private void updateMultistopTimeTableRow(final Routeset routeset, final Train train, final Long maxApiVersion, final Routesection routesection, final List<TimeTableRowAndItsIndex> timeTableRowAndItsIndexList) {
+    private void updateMultistopTimeTableRow(final Routeset routeset, final Train train, final Supplier<Long> newApiVersion, final Routesection routesection, final List<TimeTableRowAndItsIndex> timeTableRowAndItsIndexList) {
         timeTableRowAndItsIndexList.sort((left, right) -> {
             final Long leftDiff = getDifference(routeset, left.timeTableRow);
             final Long rightDiff = getDifference(routeset, right.timeTableRow);
@@ -157,7 +160,7 @@ public class TimeTableRowByRoutesetUpdateService {
         } else if (getDifference(routeset, timeTableRow) > (30 * 60)) {
             //log.info("Not updating {} - {} because timestamps differ too much. {} vs {} ({})", train, timeTableRow, routeset.messageTime, timeTableRow.scheduledTime, Math.abs(Duration.between(timeTableRow.scheduledTime, routeset.messageTime).toMinutes()));
         } else {
-            setCommercialTrack(maxApiVersion, train, routesection, timeTableRow, train);
+            setCommercialTrack(newApiVersion, train, routesection, timeTableRow, train);
         }
     }
 

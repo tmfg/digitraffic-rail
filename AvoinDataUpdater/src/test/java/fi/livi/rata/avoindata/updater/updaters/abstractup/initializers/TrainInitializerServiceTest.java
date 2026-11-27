@@ -23,16 +23,13 @@ import fi.livi.rata.avoindata.updater.BaseTest;
 import fi.livi.rata.avoindata.updater.factory.TrainFactory;
 import fi.livi.rata.avoindata.updater.service.RipaService;
 import fi.livi.rata.avoindata.updater.service.TrainPublishingService;
+import fi.livi.rata.avoindata.updater.service.TrainVersionService;
 import fi.livi.rata.avoindata.updater.service.isuptodate.LastUpdateService;
-import fi.livi.rata.avoindata.updater.updaters.abstractup.persist.TrainPersistService;
 
 public class TrainInitializerServiceTest extends BaseTest {
 
     @Autowired
     private TrainInitializerService trainInitializerService;
-
-    @Autowired
-    private TrainPersistService trainPersistService;
 
     @Autowired
     private TrainRepository trainRepository;
@@ -42,6 +39,9 @@ public class TrainInitializerServiceTest extends BaseTest {
 
     @Autowired
     private TrainFactory trainFactory;
+
+    @Autowired
+    private TrainVersionService trainVersionService;
 
     @MockitoBean
     private RipaService ripaService;
@@ -114,7 +114,7 @@ public class TrainInitializerServiceTest extends BaseTest {
 
     @Test
     public void apiVersionIsNotCorruptedBySourceVersionAssignment() {
-        final long previousMaxApiVersion = trainPersistService.getMaxApiVersion();
+        final long previousMaxApiVersion = trainVersionService.getApiVersion();
         mockRipaResponse(List.of(trainWithPayloadSourceVersion(1L, 5000L)), 5000L);
 
         trainInitializerService.doUpdate();
@@ -174,6 +174,31 @@ public class TrainInitializerServiceTest extends BaseTest {
 
         assertEquals(payloadVersion2, capturedVersion[0],
                 "When fira-data-version header is absent, currentSourceVersion must fall back to max sourceVersion from the batch");
+    }
+
+    @Test
+    public void sourceVersionFromHeaderIsStoredInDatabase() {
+        mockRipaResponse(List.of(trainWithPayloadSourceVersion(1L, 1000L)), 8888L);
+
+        trainInitializerService.doUpdate();
+
+        assertEquals(8888L, trainVersionService.getSourceVersion());
+    }
+
+    @Test
+    public void sourceVersionChangedInDatabaseIsUsedInNextQuery() {
+        trainVersionService.setSourceVersion(1234L);
+
+        final long[] capturedVersion = {-1L};
+        when(ripaService.getFromRipaRestTemplateWithVersion(anyString(), any())).thenAnswer(inv -> {
+            final String path = inv.getArgument(0);
+            capturedVersion[0] = Long.parseLong(path.split("version=")[1]);
+            return new RipaService.ResponseWithVersion<>(new Train[0], 1234L);
+        });
+
+        trainInitializerService.doUpdate();
+
+        assertEquals(1234L, capturedVersion[0]);
     }
 }
 
