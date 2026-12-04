@@ -61,7 +61,7 @@ public class TrainPersistService extends AbstractPersistService<Train> {
      * Assigns sequential API version numbers to the given trains, splitting them into
      * chunks of at most {@link TrainApiConstants#MAX_TRAINS_PER_VERSION} so that each
      * version fits within one API response.
-     * Each chunk receives the next API version number reserved from {@link TrainVersionService}.
+     * Each chunk receives its own new API version from {@link TrainVersionService}.
      * The trains are mutated in place.
      */
     void assignApiVersionsInChunks(final List<Train> entities) {
@@ -70,12 +70,11 @@ public class TrainPersistService extends AbstractPersistService<Train> {
         }
 
         final List<List<Train>> chunks = Lists.partition(entities, TrainApiConstants.MAX_TRAINS_PER_VERSION);
-        long version = trainVersionService.reserveApiVersions(chunks.size());
-        for (final List<Train> chunk : chunks) {
-            for (final Train train : chunk) {
-                train.version = version;
+        final List<Long> versions = trainVersionService.nextApiVersions(chunks.size());
+        for (int i = 0; i < chunks.size(); i++) {
+            for (final Train train : chunks.get(i)) {
+                train.version = versions.get(i);
             }
-            version++;
         }
     }
 

@@ -54,8 +54,8 @@ public class TimeTableRowByRoutesetUpdateService {
                     return new ArrayList<>();
                 }
                 final Map<TrainId, Train> trainMap = Maps.uniqueIndex(findByTrainIdService.findTrains(validTrainIds), s -> s.id);
-                // Reserved only when a track actually changes
-                updateCommercialTracks(routesetsWithValidTrain, trainMap, Suppliers.memoize(() -> trainVersionService.reserveApiVersions(1)));
+                // Increased only when a track actually changes
+                updateCommercialTracks(routesetsWithValidTrain, trainMap, Suppliers.memoize(() -> trainVersionService.nextApiVersions(1).getFirst()));
                 final List<Train> updatedTrains = Lists.newArrayList(trainMap.values());
 
                 return updatedTrains;
@@ -72,7 +72,7 @@ public class TimeTableRowByRoutesetUpdateService {
             routesetsForTrains.addAll(routesetRepository.findByTrainNumberAndDepartureDate(train.id.trainNumber.toString(), train.id.departureDate));
         }
 
-        // These trains get their API version when they are saved, so no version is reserved here
+        // These trains get their API version when they are saved, so the stored version is not increased here
         updateCommercialTracks(routesetsForTrains, Maps.uniqueIndex(trains, s -> s.id), Suppliers.memoize(() -> trainVersionService.getApiVersion() + 1));
         return trains;
     }
