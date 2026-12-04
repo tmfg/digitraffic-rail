@@ -31,7 +31,7 @@ public class RunningCurrentlyResetService {
 //    @Scheduled(cron = "${updater.running-currently-reset-cron}", zone = "Europe/Helsinki")
     public void resetOldRunningTrains() {
         final LocalDate maxDepartureDate = DateProvider.dateInHelsinki().minusDays(2);
-        trainLockExecutor.executeInLock("resetOldRunningTrains", () -> {
+        trainLockExecutor.executeInTransactionLock("resetOldRunningTrains", () -> {
             final List<Train> oldRunningTrains = trainRepository.findRunningTrains(maxDepartureDate);
             if (oldRunningTrains.isEmpty()) {
                 return null;
