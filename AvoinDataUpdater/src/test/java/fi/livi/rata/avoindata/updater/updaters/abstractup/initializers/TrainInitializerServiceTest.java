@@ -3,9 +3,11 @@ package fi.livi.rata.avoindata.updater.updaters.abstractup.initializers;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
@@ -16,6 +18,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import fi.livi.rata.avoindata.common.dao.train.TimeTableRowRepository;
 import fi.livi.rata.avoindata.common.dao.train.TrainRepository;
@@ -45,7 +48,7 @@ public class TrainInitializerServiceTest extends BaseTest {
     @Autowired
     private TrainFactory trainFactory;
 
-    @Autowired
+    @MockitoSpyBean
     private TrainVersionService trainVersionService;
 
     @MockitoBean
@@ -214,6 +217,21 @@ public class TrainInitializerServiceTest extends BaseTest {
         trainPersistService.addEntities(trainInitializerService.getForADay("trains", train.id.departureDate, Train[].class));
 
         assertEquals(5000L, trainRepository.findAll().get(0).sourceVersion);
+    }
+
+    @Test
+    public void failedSaveChangesNeitherTrainsNorVersions() {
+        final long apiVersionBefore = trainVersionService.getApiVersion();
+        final long sourceVersionBefore = trainVersionService.getSourceVersion();
+        mockRipaResponse(List.of(trainWithPayloadSourceVersion(1L, 1000L)), sourceVersionBefore + 100);
+        // setSourceVersion is the last step of the save, after the trains and the API version
+        doThrow(new RuntimeException("simulated failure")).when(trainVersionService).setSourceVersion(anyLong());
+
+        trainInitializerService.doUpdate();
+
+        assertEquals(0, trainRepository.count(), "Trains must not be saved when the save fails");
+        assertEquals(apiVersionBefore, trainVersionService.getApiVersion(), "API version must not move when the save fails");
+        assertEquals(sourceVersionBefore, trainVersionService.getSourceVersion(), "Source version must not move when the save fails");
     }
 }
 
