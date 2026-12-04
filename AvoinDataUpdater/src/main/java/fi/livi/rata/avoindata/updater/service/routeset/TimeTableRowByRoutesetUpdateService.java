@@ -55,7 +55,7 @@ public class TimeTableRowByRoutesetUpdateService {
                 }
                 final Map<TrainId, Train> trainMap = Maps.uniqueIndex(findByTrainIdService.findTrains(validTrainIds), s -> s.id);
                 // Increased only when a track actually changes
-                updateCommercialTracks(routesetsWithValidTrain, trainMap, Suppliers.memoize(() -> trainVersionService.nextApiVersions(1).getFirst()));
+                updateCommercialTracks(routesetsWithValidTrain, trainMap, Suppliers.memoize(trainVersionService::nextApiVersion));
                 final List<Train> updatedTrains = Lists.newArrayList(trainMap.values());
 
                 return updatedTrains;

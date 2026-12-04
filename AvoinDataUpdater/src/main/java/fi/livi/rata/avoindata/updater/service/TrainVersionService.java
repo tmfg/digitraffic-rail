@@ -1,14 +1,17 @@
 package fi.livi.rata.avoindata.updater.service;
 
 import java.util.List;
-import java.util.stream.LongStream;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.google.common.collect.Lists;
+
 import fi.livi.rata.avoindata.common.dao.DataVersionRepository;
 import fi.livi.rata.avoindata.common.dao.train.TrainRepository;
 import fi.livi.rata.avoindata.common.domain.common.DataVersion;
+import fi.livi.rata.avoindata.common.domain.common.TrainApiConstants;
+import fi.livi.rata.avoindata.common.domain.train.Train;
 
 /**
  * Keeps the train version numbers in the data_version table, so that they
@@ -26,15 +29,40 @@ public class TrainVersionService {
     }
 
     /**
-     * Increases the stored /trains API version by numberOfVersions and returns the new versions.
-     * For example, if the stored version is 100 and numberOfVersions is 2, this stores 102 and returns [101, 102].
-     * Usually only one version is needed. Several are needed only in the rare case that one update has
-     * more trains than fit in one /trains response ({@link fi.livi.rata.avoindata.common.domain.common.TrainApiConstants#MAX_TRAINS_PER_VERSION}).
+     * Sets a new /trains API version on the given trains. Usually they all get the same version. Only in the rare
+     * case that there are more trains than fit in one /trains response ({@link TrainApiConstants#MAX_TRAINS_PER_VERSION})
+     * they are split into groups, and each group gets its own, increasing version.
      * The stored version stays locked until the caller's transaction ends, so trains saved at the same time
      * cannot get the same version and API users see the versions in increasing order.
      */
     @Transactional
-    public List<Long> nextApiVersions(final int numberOfVersions) {
+    public void assignApiVersions(final List<Train> trains) {
+        if (trains.isEmpty()) {
+            return;
+        }
+
+        final List<List<Train>> groups = Lists.partition(trains, TrainApiConstants.MAX_TRAINS_PER_VERSION);
+        long version = increaseApiVersion(groups.size());
+        for (final List<Train> group : groups) {
+            for (final Train train : group) {
+                train.version = version;
+            }
+            version++;
+        }
+    }
+
+    /**
+     * Increases the stored /trains API version by one and returns it. Locked like {@link #assignApiVersions}.
+     */
+    @Transactional
+    public long nextApiVersion() {
+        return increaseApiVersion(1);
+    }
+
+    /**
+     * Increases the stored version by numberOfVersions and returns the first new version.
+     */
+    private long increaseApiVersion(final int numberOfVersions) {
         final DataVersion apiVersion = getForUpdate(DataVersion.Type.TRAIN_PUBLIC_API);
         // Never go below versions already given to trains, for example if the stored version was set too low by hand
         // or an older updater saved trains after the migration had filled this table.
@@ -43,7 +71,7 @@ public class TrainVersionService {
         apiVersion.version = current + numberOfVersions;
         dataVersionRepository.save(apiVersion);
 
-        return LongStream.rangeClosed(current + 1, current + numberOfVersions).boxed().toList();
+        return current + 1;
     }
 
     @Transactional(readOnly = true)

@@ -36,7 +36,7 @@ public class RunningCurrentlyResetService {
             if (oldRunningTrains.isEmpty()) {
                 return null;
             }
-            final long newApiVersion = trainVersionService.nextApiVersions(1).getFirst();
+            final long newApiVersion = trainVersionService.nextApiVersion();
 
             for (final Train oldRunningTrain : oldRunningTrains) {
                 oldRunningTrain.runningCurrently = false;

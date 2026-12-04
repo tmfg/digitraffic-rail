@@ -12,14 +12,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.google.common.collect.Iterables;
-import com.google.common.collect.Lists;
 import fi.livi.rata.avoindata.common.dao.cause.CauseRepository;
 import fi.livi.rata.avoindata.common.dao.train.FindByTrainIdService;
 import fi.livi.rata.avoindata.common.dao.train.TimeTableRowRepository;
 import fi.livi.rata.avoindata.common.dao.train.TrainReadyRepository;
 import fi.livi.rata.avoindata.common.dao.train.TrainRepository;
 import fi.livi.rata.avoindata.common.domain.cause.Cause;
-import fi.livi.rata.avoindata.common.domain.common.TrainApiConstants;
 import fi.livi.rata.avoindata.common.domain.common.TrainId;
 import fi.livi.rata.avoindata.common.domain.train.TimeTableRow;
 import fi.livi.rata.avoindata.common.domain.train.Train;
@@ -58,27 +56,6 @@ public class TrainPersistService extends AbstractPersistService<Train> {
     }
 
     /**
-     * Assigns sequential API version numbers to the given trains, splitting them into
-     * chunks of at most {@link TrainApiConstants#MAX_TRAINS_PER_VERSION} so that each
-     * version fits within one API response.
-     * Each chunk receives its own new API version from {@link TrainVersionService}.
-     * The trains are mutated in place.
-     */
-    void assignApiVersionsInChunks(final List<Train> entities) {
-        if (entities.isEmpty()) {
-            return;
-        }
-
-        final List<List<Train>> chunks = Lists.partition(entities, TrainApiConstants.MAX_TRAINS_PER_VERSION);
-        final List<Long> versions = trainVersionService.nextApiVersions(chunks.size());
-        for (int i = 0; i < chunks.size(); i++) {
-            for (final Train train : chunks.get(i)) {
-                train.version = versions.get(i);
-            }
-        }
-    }
-
-    /**
      * Saves the trains and the source system version to query next in the same transaction,
      * so the version is not moved forward unless the trains are saved.
      */
@@ -109,7 +86,7 @@ public class TrainPersistService extends AbstractPersistService<Train> {
             entityManager.detach(entity);
         }
 
-        assignApiVersionsInChunks(entities);
+        trainVersionService.assignApiVersions(entities);
 
         final List<TrainId> trainIds = entities.stream().map(s -> s.id).sorted(TrainId::compareTo).collect(Collectors.toList());
 
@@ -128,7 +105,7 @@ public class TrainPersistService extends AbstractPersistService<Train> {
     @Override
     @Transactional
     public void addEntities(final List<Train> entities) {
-        assignApiVersionsInChunks(entities);
+        trainVersionService.assignApiVersions(entities);
         addEntitiesInternal(entities);
     }
 

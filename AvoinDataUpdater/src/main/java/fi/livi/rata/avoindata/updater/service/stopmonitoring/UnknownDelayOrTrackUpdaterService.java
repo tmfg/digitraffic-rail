@@ -61,7 +61,7 @@ public class UnknownDelayOrTrackUpdaterService {
 
                 if (train.isPresent()) {
                     // update model
-                   UdotUpdater.updateUdotInformation(u, train.get(), trainVersionService.nextApiVersions(1).getFirst());
+                   UdotUpdater.updateUdotInformation(u, train.get(), trainVersionService.nextApiVersion());
                 } else {
                     log.error("Could not find train {} {}", u.getTrainNumber(), u.getTrainDepartureDate());
                 }
