@@ -2,6 +2,8 @@ package fi.livi.rata.avoindata.updater.service;
 
 import java.util.List;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,6 +21,8 @@ import fi.livi.rata.avoindata.common.domain.train.Train;
  */
 @Service
 public class TrainVersionService {
+    private static final Logger log = LoggerFactory.getLogger(TrainVersionService.class);
+
     private final DataVersionRepository dataVersionRepository;
     private final TrainRepository trainRepository;
 
@@ -66,7 +70,12 @@ public class TrainVersionService {
         final DataVersion apiVersion = getForUpdate(DataVersion.Type.TRAIN_PUBLIC_API);
         // Never go below versions already given to trains, for example if the stored version was set too low by hand
         // or an older updater saved trains after the migration had filled this table.
-        final long current = Math.max(apiVersion.version, trainRepository.getMaxApiVersion());
+        final long maxTrainVersion = trainRepository.getMaxApiVersion();
+        if (maxTrainVersion > apiVersion.version) {
+            log.error("method=increaseApiVersion data_version is lower than max(train.version), continuing from max(train.version) dataVersion={} maxTrainVersion={}",
+                    apiVersion.version, maxTrainVersion);
+        }
+        final long current = Math.max(apiVersion.version, maxTrainVersion);
 
         apiVersion.version = current + numberOfVersions;
         dataVersionRepository.save(apiVersion);
