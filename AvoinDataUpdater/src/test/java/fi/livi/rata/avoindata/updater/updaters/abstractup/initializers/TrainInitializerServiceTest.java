@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.when;
 
@@ -25,11 +26,15 @@ import fi.livi.rata.avoindata.updater.service.RipaService;
 import fi.livi.rata.avoindata.updater.service.TrainPublishingService;
 import fi.livi.rata.avoindata.updater.service.TrainVersionService;
 import fi.livi.rata.avoindata.updater.service.isuptodate.LastUpdateService;
+import fi.livi.rata.avoindata.updater.updaters.abstractup.persist.TrainPersistService;
 
 public class TrainInitializerServiceTest extends BaseTest {
 
     @Autowired
     private TrainInitializerService trainInitializerService;
+
+    @Autowired
+    private TrainPersistService trainPersistService;
 
     @Autowired
     private TrainRepository trainRepository;
@@ -199,6 +204,16 @@ public class TrainInitializerServiceTest extends BaseTest {
         trainInitializerService.doUpdate();
 
         assertEquals(1234L, capturedVersion[0]);
+    }
+
+    @Test
+    public void trainsFetchedForADayAreSavedWithSourceVersion() {
+        final Train train = trainWithPayloadSourceVersion(1L, 5000L);
+        when(ripaService.getFromRipa(anyString(), eq(Train[].class))).thenReturn(new Train[] { train });
+
+        trainPersistService.addEntities(trainInitializerService.getForADay("trains", train.id.departureDate, Train[].class));
+
+        assertEquals(5000L, trainRepository.findAll().get(0).sourceVersion);
     }
 }
 

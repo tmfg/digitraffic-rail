@@ -1,5 +1,6 @@
 package fi.livi.rata.avoindata.updater.updaters.abstractup.initializers;
 
+import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.List;
 
@@ -65,6 +66,18 @@ public class TrainInitializerService extends AbstractDatabaseInitializer<Train> 
     @Override
     protected Class<Train[]> getEntityCollectionClass() {
         return Train[].class;
+    }
+
+    /**
+     * Used when the trains of a whole day are fetched, at startup and on /reinitialize.
+     * Sets each train's sourceVersion before saving overwrites train.version with the API version, so that
+     * the old trains update can later ask the source system for changes to these trains.
+     */
+    @Override
+    protected List<Train> getForADay(final String path, final LocalDate date, final Class<Train[]> type) {
+        final List<Train> trains = super.getForADay(path, date, type);
+        trains.forEach(t -> t.sourceVersion = t.version);
+        return trains;
     }
 
     @Override
