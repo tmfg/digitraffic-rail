@@ -12,6 +12,7 @@ import fi.livi.rata.avoindata.common.dao.train.TrainRepository;
 import fi.livi.rata.avoindata.common.domain.train.Train;
 import fi.livi.rata.avoindata.common.utils.DateProvider;
 import fi.livi.rata.avoindata.updater.service.TrainLockExecutor;
+import fi.livi.rata.avoindata.updater.service.TrainVersionService;
 
 @Service
 public class RunningCurrentlyResetService {
@@ -23,24 +24,30 @@ public class RunningCurrentlyResetService {
     @Autowired
     private TrainLockExecutor trainLockExecutor;
 
+    @Autowired
+    private TrainVersionService trainVersionService;
+
 
 //    @Scheduled(cron = "${updater.running-currently-reset-cron}", zone = "Europe/Helsinki")
     public void resetOldRunningTrains() {
         final LocalDate maxDepartureDate = DateProvider.dateInHelsinki().minusDays(2);
-        trainLockExecutor.executeInLock("resetOldRunningTrains", () -> {
+        trainLockExecutor.executeInTransactionLock("resetOldRunningTrains", () -> {
             final List<Train> oldRunningTrains = trainRepository.findRunningTrains(maxDepartureDate);
-            final long maxApiVersion = trainRepository.getMaxApiVersion();
+            if (oldRunningTrains.isEmpty()) {
+                return null;
+            }
+            final long newApiVersion = trainVersionService.nextApiVersion();
 
             for (final Train oldRunningTrain : oldRunningTrains) {
                 oldRunningTrain.runningCurrently = false;
-                oldRunningTrain.version = maxApiVersion + 1;
+                oldRunningTrain.version = newApiVersion;
 
                 log.info("Resetting running-currently for {} at version {}", oldRunningTrain.id, oldRunningTrain.version);
             }
 
             trainRepository.saveAll(oldRunningTrains);
 
-            return maxApiVersion;
+            return newApiVersion;
         });
     }
 }

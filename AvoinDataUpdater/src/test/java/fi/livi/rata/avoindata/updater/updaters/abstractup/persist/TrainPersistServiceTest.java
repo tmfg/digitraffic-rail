@@ -20,6 +20,7 @@ import fi.livi.rata.avoindata.common.domain.train.TimeTableRow;
 import fi.livi.rata.avoindata.common.domain.train.Train;
 import fi.livi.rata.avoindata.updater.BaseTest;
 import fi.livi.rata.avoindata.updater.factory.TrainFactory;
+import fi.livi.rata.avoindata.updater.service.TrainVersionService;
 
 
 public class TrainPersistServiceTest extends BaseTest {
@@ -28,6 +29,9 @@ public class TrainPersistServiceTest extends BaseTest {
 
     @Autowired
     private TrainFactory trainFactory;
+
+    @Autowired
+    private TrainVersionService trainVersionService;
 
     @Autowired
     private TrainRepository trainRepository;
@@ -89,7 +93,7 @@ public class TrainPersistServiceTest extends BaseTest {
 
     @Test
     public void updateEntitiesBelowChunkLimitAllGetSameVersion() {
-        final long previousMax = trainPersistService.getMaxApiVersion();
+        final long previousMax = trainVersionService.getApiVersion();
         final List<Train> trains = createUnpersistedTrains(10);
 
         trainPersistService.updateEntities(trains);
@@ -100,18 +104,18 @@ public class TrainPersistServiceTest extends BaseTest {
         for (final Train t : saved) {
             Assertions.assertEquals(expectedVersion, t.version, "All trains in one chunk must share the same version");
         }
-        Assertions.assertEquals(expectedVersion, trainPersistService.getMaxApiVersion());
+        Assertions.assertEquals(expectedVersion, trainVersionService.getApiVersion());
     }
 
     @Test
     public void updateEntitiesExactlyChunkSizeAllGetSameVersion() {
-        final long previousMax = trainPersistService.getMaxApiVersion();
+        final long previousMax = trainVersionService.getApiVersion();
         final List<Train> trains = createUnpersistedTrains(TrainApiConstants.MAX_TRAINS_PER_VERSION);
 
         trainPersistService.updateEntities(trains);
 
         final long expectedVersion = previousMax + 1;
-        Assertions.assertEquals(expectedVersion, trainPersistService.getMaxApiVersion());
+        Assertions.assertEquals(expectedVersion, trainVersionService.getApiVersion());
         final long distinctVersionCount = trainRepository.findAll().stream()
                 .map(t -> t.version).distinct().count();
         Assertions.assertEquals(1, distinctVersionCount, "Exactly MAX_TRAINS_PER_VERSION trains must fit in one version");
@@ -119,14 +123,14 @@ public class TrainPersistServiceTest extends BaseTest {
 
     @Test
     public void updateEntitiesOneOverChunkLimitSplitsIntoTwoVersions() {
-        final long previousMax = trainPersistService.getMaxApiVersion();
+        final long previousMax = trainVersionService.getApiVersion();
         final List<Train> trains = createUnpersistedTrains(TrainApiConstants.MAX_TRAINS_PER_VERSION + 1);
 
         trainPersistService.updateEntities(trains);
 
         final long firstVersion = previousMax + 1;
         final long secondVersion = previousMax + 2;
-        Assertions.assertEquals(secondVersion, trainPersistService.getMaxApiVersion());
+        Assertions.assertEquals(secondVersion, trainVersionService.getApiVersion());
 
         final List<Train> saved = trainRepository.findAll();
         final long countFirst = saved.stream().filter(t -> t.version == firstVersion).count();
@@ -138,7 +142,7 @@ public class TrainPersistServiceTest extends BaseTest {
 
     @Test
     public void updateEntitiesTwoFullChunksSplitsIntoTwoVersions() {
-        final long previousMax = trainPersistService.getMaxApiVersion();
+        final long previousMax = trainVersionService.getApiVersion();
         final int twoChunks = TrainApiConstants.MAX_TRAINS_PER_VERSION * 2;
         final List<Train> trains = createUnpersistedTrains(twoChunks);
 
@@ -146,7 +150,7 @@ public class TrainPersistServiceTest extends BaseTest {
 
         final long firstVersion = previousMax + 1;
         final long secondVersion = previousMax + 2;
-        Assertions.assertEquals(secondVersion, trainPersistService.getMaxApiVersion());
+        Assertions.assertEquals(secondVersion, trainVersionService.getApiVersion());
 
         final List<Train> saved = trainRepository.findAll();
         final long countFirst = saved.stream().filter(t -> t.version == firstVersion).count();
@@ -157,27 +161,27 @@ public class TrainPersistServiceTest extends BaseTest {
 
     @Test
     public void sequentialCallsProduceStrictlyIncreasingVersions() {
-        final long previousMax = trainPersistService.getMaxApiVersion();
+        final long previousMax = trainVersionService.getApiVersion();
 
         trainPersistService.updateEntities(createUnpersistedTrains(3, LocalDate.now().plusDays(10)));
-        final long versionAfterFirst = trainPersistService.getMaxApiVersion();
+        final long versionAfterFirst = trainVersionService.getApiVersion();
         Assertions.assertEquals(previousMax + 1, versionAfterFirst);
 
         trainPersistService.updateEntities(createUnpersistedTrains(3, LocalDate.now().plusDays(11)));
-        final long versionAfterSecond = trainPersistService.getMaxApiVersion();
+        final long versionAfterSecond = trainVersionService.getApiVersion();
         Assertions.assertEquals(previousMax + 2, versionAfterSecond);
     }
 
     @Test
     public void addEntitiesAlsoAssignsVersionsInChunks() {
-        final long previousMax = trainPersistService.getMaxApiVersion();
+        final long previousMax = trainVersionService.getApiVersion();
         final List<Train> trains = createUnpersistedTrains(TrainApiConstants.MAX_TRAINS_PER_VERSION + 1);
 
         trainPersistService.addEntities(trains);
 
         final long firstVersion = previousMax + 1;
         final long secondVersion = previousMax + 2;
-        Assertions.assertEquals(secondVersion, trainPersistService.getMaxApiVersion());
+        Assertions.assertEquals(secondVersion, trainVersionService.getApiVersion());
 
         final List<Train> saved = trainRepository.findAll();
         final long countFirst = saved.stream().filter(t -> t.version == firstVersion).count();
@@ -201,18 +205,36 @@ public class TrainPersistServiceTest extends BaseTest {
     }
 
     @Test
-    public void getMaxSourceVersionReturnsMaxStoredSourceVersion() {
-        Assertions.assertEquals(0L, trainPersistService.getMaxSourceVersion(), "Should return 0 when table is empty");
+    public void readdingDeletedTrainsGivesVersionsAboveAllEarlierVersions() {
+        final LocalDate date = LocalDate.now().plusDays(30);
+        trainPersistService.addEntities(createUnpersistedTrains(3, date));
+        final long versionBeforeDelete = trainVersionService.getApiVersion();
 
-        final List<Train> batch1 = createUnpersistedTrains(2, LocalDate.now().plusDays(20));
-        batch1.forEach(t -> t.sourceVersion = 100L);
-        trainPersistService.updateEntities(batch1);
+        trainRepository.removeByDepartureDate(date);
+        trainPersistService.addEntities(createUnpersistedTrains(3, date));
 
-        final List<Train> batch2 = createUnpersistedTrains(2, LocalDate.now().plusDays(21));
-        batch2.forEach(t -> t.sourceVersion = 300L);
-        trainPersistService.updateEntities(batch2);
+        for (final Train t : trainRepository.findAll()) {
+            Assertions.assertEquals(versionBeforeDelete + 1, t.version,
+                    "Trains added again after deleting must get a version that API users have not seen yet");
+        }
+    }
 
-        Assertions.assertEquals(300L, trainPersistService.getMaxSourceVersion());
+    @Test
+    public void apiVersionIsNeverBelowVersionsOfSavedTrains() {
+        final Train train = trainFactory.createBaseTrain();
+        train.version = trainVersionService.getApiVersion() + 100;
+        trainRepository.save(train);
+
+        trainPersistService.updateEntities(createUnpersistedTrains(1));
+
+        Assertions.assertEquals(train.version + 1, trainVersionService.getApiVersion());
+    }
+
+    @Test
+    public void updateEntitiesAndSourceVersionStoresSourceVersion() {
+        trainPersistService.updateEntitiesAndSourceVersion(createUnpersistedTrains(1), 4242L);
+
+        Assertions.assertEquals(4242L, trainVersionService.getSourceVersion());
     }
 
     // --- Helpers ---

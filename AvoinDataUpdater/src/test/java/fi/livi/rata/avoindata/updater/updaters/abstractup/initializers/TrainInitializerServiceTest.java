@@ -3,8 +3,11 @@ package fi.livi.rata.avoindata.updater.updaters.abstractup.initializers;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
@@ -15,6 +18,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import fi.livi.rata.avoindata.common.dao.train.TimeTableRowRepository;
 import fi.livi.rata.avoindata.common.dao.train.TrainRepository;
@@ -23,6 +27,7 @@ import fi.livi.rata.avoindata.updater.BaseTest;
 import fi.livi.rata.avoindata.updater.factory.TrainFactory;
 import fi.livi.rata.avoindata.updater.service.RipaService;
 import fi.livi.rata.avoindata.updater.service.TrainPublishingService;
+import fi.livi.rata.avoindata.updater.service.TrainVersionService;
 import fi.livi.rata.avoindata.updater.service.isuptodate.LastUpdateService;
 import fi.livi.rata.avoindata.updater.updaters.abstractup.persist.TrainPersistService;
 
@@ -42,6 +47,9 @@ public class TrainInitializerServiceTest extends BaseTest {
 
     @Autowired
     private TrainFactory trainFactory;
+
+    @MockitoSpyBean
+    private TrainVersionService trainVersionService;
 
     @MockitoBean
     private RipaService ripaService;
@@ -114,7 +122,7 @@ public class TrainInitializerServiceTest extends BaseTest {
 
     @Test
     public void apiVersionIsNotCorruptedBySourceVersionAssignment() {
-        final long previousMaxApiVersion = trainPersistService.getMaxApiVersion();
+        final long previousMaxApiVersion = trainVersionService.getApiVersion();
         mockRipaResponse(List.of(trainWithPayloadSourceVersion(1L, 5000L)), 5000L);
 
         trainInitializerService.doUpdate();
@@ -174,6 +182,56 @@ public class TrainInitializerServiceTest extends BaseTest {
 
         assertEquals(payloadVersion2, capturedVersion[0],
                 "When fira-data-version header is absent, currentSourceVersion must fall back to max sourceVersion from the batch");
+    }
+
+    @Test
+    public void sourceVersionFromHeaderIsStoredInDatabase() {
+        mockRipaResponse(List.of(trainWithPayloadSourceVersion(1L, 1000L)), 8888L);
+
+        trainInitializerService.doUpdate();
+
+        assertEquals(8888L, trainVersionService.getSourceVersion());
+    }
+
+    @Test
+    public void sourceVersionChangedInDatabaseIsUsedInNextQuery() {
+        trainVersionService.setSourceVersion(1234L);
+
+        final long[] capturedVersion = {-1L};
+        when(ripaService.getFromRipaRestTemplateWithVersion(anyString(), any())).thenAnswer(inv -> {
+            final String path = inv.getArgument(0);
+            capturedVersion[0] = Long.parseLong(path.split("version=")[1]);
+            return new RipaService.ResponseWithVersion<>(new Train[0], 1234L);
+        });
+
+        trainInitializerService.doUpdate();
+
+        assertEquals(1234L, capturedVersion[0]);
+    }
+
+    @Test
+    public void trainsFetchedForADayAreSavedWithSourceVersion() {
+        final Train train = trainWithPayloadSourceVersion(1L, 5000L);
+        when(ripaService.getFromRipa(anyString(), eq(Train[].class))).thenReturn(new Train[] { train });
+
+        trainPersistService.addEntities(trainInitializerService.getForADay("trains", train.id.departureDate, Train[].class));
+
+        assertEquals(5000L, trainRepository.findAll().get(0).sourceVersion);
+    }
+
+    @Test
+    public void failedSaveChangesNeitherTrainsNorVersions() {
+        final long apiVersionBefore = trainVersionService.getApiVersion();
+        final long sourceVersionBefore = trainVersionService.getSourceVersion();
+        mockRipaResponse(List.of(trainWithPayloadSourceVersion(1L, 1000L)), sourceVersionBefore + 100);
+        // setSourceVersion is the last step of the save, after the trains and the API version
+        doThrow(new RuntimeException("simulated failure")).when(trainVersionService).setSourceVersion(anyLong());
+
+        trainInitializerService.doUpdate();
+
+        assertEquals(0, trainRepository.count(), "Trains must not be saved when the save fails");
+        assertEquals(apiVersionBefore, trainVersionService.getApiVersion(), "API version must not move when the save fails");
+        assertEquals(sourceVersionBefore, trainVersionService.getSourceVersion(), "Source version must not move when the save fails");
     }
 }
 
