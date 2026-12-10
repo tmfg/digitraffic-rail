@@ -16,7 +16,7 @@
     "gtfs-realtime-bindings": "3.0.0"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.3",
+    "@biomejs/biome": "2.6.8",
     "@types/node": "26.6.5",
     "tsx": "4.23.15",
     "typescript": "7.0.2"
