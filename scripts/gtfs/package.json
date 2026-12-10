@@ -13,7 +13,7 @@
     "typecheck": "tsc"
   },
   "dependencies": {
-    "gtfs-realtime-bindings": "2.2.0"
+    "gtfs-realtime-bindings": "3.0.0"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.3",
