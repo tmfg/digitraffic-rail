@@ -7,15 +7,23 @@ services:
       MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
     ports:
       - "3306:3306"
-    command: ['--character-set-server=utf8mb4', '--collation-server=utf8mb4_swedish_ci']
+    command: ['--character-set-server=utf8mb4', '--collation-server=utf8mb4_swedish_ci', '--require-secure-transport=ON']
 
   db-init:
-    image: flyway/flyway:13.12.2-alpine@sha256:f5b9740a05ef38fc31356dcf2e7796dafc693ea289546e82c7699d37f83349af
+    image: flyway/flyway:13.13.0-alpine@sha256:ebea270d71794bf0fd2bd4d0282dd12be324d0efc0a55a81c0f654180591c124
     volumes:
       - "../AvoinDataUpdater/src/main/resources/db/:/flyway/sql"
       - "~/.m2:/root/.m2"
     links:
       - "db:db"
-    command: -url=jdbc:mysql://db -schemas=avoindata_test -user=root -connectRetries=60 migrate
+    command:
+      # The image bundles MariaDB Connector/J 2.7, which does not support sslMode.
+      # When the image ships driver 3.x or newer, use "-url=jdbc:mysql://db?permitMysqlScheme&sslMode=REQUIRED"
+      # (3.x accepts jdbc:mysql: URLs only with permitMysqlScheme).
+      - "-url=jdbc:mysql://db?useSsl=true&trustServerCertificate=true"
+      - -schemas=avoindata_test
+      - -user=root
+      - -connectRetries=60
+      - migrate
     depends_on:
       - db
