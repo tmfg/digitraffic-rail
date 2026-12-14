@@ -5,22 +5,26 @@
         Temporary suppressions, check and update these periodically
     -->
 
-    <suppress until="2026-11-01">
-        <notes><![CDATA[file name: httpcore5-5.4.2.jar]]></notes>
-        <packageUrl regex="true">^pkg:maven/org\.apache\.httpcomponents\.core5/httpcore5@.*$</packageUrl>
-        <cpe>cpe:/a:apache:httpcomponents_core</cpe>
-    </suppress>
-
-    <suppress until="2026-11-01">
-        <notes><![CDATA[file name: httpcore5-h2-5.4.2.jar]]></notes>
-        <packageUrl regex="true">^pkg:maven/org\.apache\.httpcomponents\.core5/httpcore5-h2@.*$</packageUrl>
-        <cpe>cpe:/a:apache:httpcomponents_core</cpe>
-    </suppress>
-
-    <suppress until="2026-11-01">
-        <notes><![CDATA[file name: swagger-ui-5.32.2.jar: swagger-ui-bundle.js]]></notes>
+    <!-- REASON: Not exploitable. CVE-2026-144292 needs the DOMPurify SAFE_FOR_TEMPLATES option,
+         which swagger-ui does not use. Fixed in DOMPurify 3.5.0, no swagger-ui release has it yet.
+         Dependency: swagger-ui 5.34.1 (DOMPurify 3.4.17)
+         See: https://nvd.nist.gov/vuln/detail/CVE-2026-144292 -->
+    <suppress until="2027-01-05">
+        <notes><![CDATA[file name: swagger-ui-5.34.1.jar: swagger-ui-bundle.js]]></notes>
         <packageUrl regex="true">^pkg:javascript/DOMPurify@.*$</packageUrl>
-        <cve>CVE-2026-65898</cve>
+        <cve>CVE-2026-144292</cve>
+    </suppress>
+
+    <!-- REASON: Awaiting upgrade. Fixed in mysql-connector-j 26.7.0, but pom.xml pins 9.7.0 until
+         the database is on MySQL 8.4.
+         Dependency: mysql-connector-j 9.7.0
+         See: https://nvd.nist.gov/vuln/detail/CVE-2026-60586
+              https://nvd.nist.gov/vuln/detail/CVE-2026-60623 -->
+    <suppress until="2027-01-05">
+        <notes><![CDATA[file name: mysql-connector-j-9.7.0.jar]]></notes>
+        <packageUrl regex="true">^pkg:maven/com\.mysql/mysql\-connector\-j@.*$</packageUrl>
+        <cve>CVE-2026-60586</cve>
+        <cve>CVE-2026-60623</cve>
     </suppress>
 
     <!-- False positive. CVE-2022-31691 affects "Spring Tools 4 for Eclipse" IDE plugin, NOT
