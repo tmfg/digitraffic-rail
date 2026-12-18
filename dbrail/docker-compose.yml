@@ -10,7 +10,7 @@ services:
     command: ['--character-set-server=utf8mb4', '--collation-server=utf8mb4_swedish_ci', '--require-secure-transport=ON']
 
   db-init:
-    image: flyway/flyway:13.13.0-alpine@sha256:ebea270d71794bf0fd2bd4d0282dd12be324d0efc0a55a81c0f654180591c124
+    image: flyway/flyway:13.14.0-alpine@sha256:459c9b7dd3dbeb2750c96143117ecaec28960e61ec775d07b8c63744eba59393
     volumes:
       - "../AvoinDataUpdater/src/main/resources/db/:/flyway/sql"
       - "~/.m2:/root/.m2"
