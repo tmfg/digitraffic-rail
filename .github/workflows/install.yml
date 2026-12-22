@@ -253,15 +253,6 @@ jobs:
         env:
           AWS_REGION: ${{ secrets.AWS_REGION }}
 
-      - name: Notify Slack
-        if: failure()
-        uses: tmfg/digitraffic-actions@4cdf78c4e7d654eaa1d8a6677bb7ea00d1bf1ca9 # slack-notify/v1
-        with:
-          status: failure
-          text: FAILED Rail deploy/install
-          fields: repo, job, took
-          webhook-url: ${{ secrets.SLACK_ALARMS_WEBHOOK_URL }}
-
   install:
     if: github.repository != 'tmfg/digitraffic-rail'
     needs: [images, build]
