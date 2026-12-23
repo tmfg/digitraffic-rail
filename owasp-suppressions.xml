@@ -15,18 +15,6 @@
         <cve>CVE-2026-144292</cve>
     </suppress>
 
-    <!-- REASON: Awaiting upgrade. Fixed in mysql-connector-j 26.7.0, but pom.xml pins 9.7.0 until
-         the database is on MySQL 8.4.
-         Dependency: mysql-connector-j 9.7.0
-         See: https://nvd.nist.gov/vuln/detail/CVE-2026-60586
-              https://nvd.nist.gov/vuln/detail/CVE-2026-60623 -->
-    <suppress until="2027-01-05">
-        <notes><![CDATA[file name: mysql-connector-j-9.7.0.jar]]></notes>
-        <packageUrl regex="true">^pkg:maven/com\.mysql/mysql\-connector\-j@.*$</packageUrl>
-        <cve>CVE-2026-60586</cve>
-        <cve>CVE-2026-60623</cve>
-    </suppress>
-
     <!-- False positive. CVE-2022-31691 affects "Spring Tools 4 for Eclipse" IDE plugin, NOT
     spring-boot-devtools.
          The CPE match on vmware:spring_boot_tools incorrectly maps to spring-boot-devtools.

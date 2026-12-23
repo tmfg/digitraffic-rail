@@ -19,8 +19,7 @@
 
         <com.google.guava.version>33.8.0-jre</com.google.guava.version>
         <aws.advanced.jdbc.wrapper.version>4.6.0</aws.advanced.jdbc.wrapper.version>
-        <!-- do no upgrade to 26.7.0 before db is updated to 8.4! -->
-        <com.mysql.mysql-connector-j>9.7.0</com.mysql.mysql-connector-j>
+        <com.mysql.mysql-connector-j>26.10.0</com.mysql.mysql-connector-j>
         <org.flywaydb.version>13.12.1</org.flywaydb.version>
         <org.springdoc.version>3.2.0</org.springdoc.version>
 
