@@ -249,7 +249,7 @@ public class LastUpdateService {
 
             return TimeUtil.toInstant(httpHeaders.getLastModified());
         } catch (final Exception e) {
-            log.error("method=getLastUpdatedForUrl Error getting last updated for url {}", url, e);
+            log.error("method=getLastUpdatedForUrl Error getting last updated for url {} reason={}", url, e.getMessage(), e);
             return null;
         }
     }
