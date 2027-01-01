@@ -42,7 +42,7 @@ jobs:
         with:
           inputs: ${{ toJSON(inputs) }}
       - name: Configure AWS credentials for rail-${{ github.event.inputs.env }}
-        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: ${{ secrets.AWS_ROLE }}
           role-session-name: gh-actions-deploy-rail-${{ github.event.inputs.env }}
@@ -134,7 +134,7 @@ jobs:
           output-file: ${{ github.event.inputs.application-name }}-sbom.json      
 
       - name: Configure AWS credentials for SBOM
-        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: ${{ fromJson(steps.sbom-config.outputs.common).sbomUploadRoleArn }}
           role-session-name: gh-actions-upload-sbom-rail-mosquitto-${{ github.event.inputs.env }}
